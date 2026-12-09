@@ -1,0 +1,218 @@
+import json, asyncio, os
+from datetime import datetime, timezone, timedelta
+from pathlib import Path
+from apify import Actor
+from playwright.async_api import Playwright, async_playwright, Browser, BrowserContext, Page, Locator
+
+KVS_NAME = "state"
+USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) "
+    "Chrome/131.0.0.0 Safari/537.36"
+)
+MAX_SEARCH_PER_CRAWL = 3
+MAX_POSTS_PER_SEARCH = 5
+HOME_URL = "https://x.com/home"
+LOGIN_NOTIFICATION_XPATH = 'xpath=//input[contains(@type,"password")]'
+PRIMARY_COLUMN_XPATH = 'xpath=//div[contains(@data-testid,"primaryColumn")]'
+SIDEBAR_COLUMN_XPATH = 'xpath=//div[contains(@data-testid,"sidebarColumn")]'
+SEARCH_BAR_XPATH = 'xpath=//input[contains(@data-testid,"SearchBox_Search_Input")]'
+POSTS_XPATH = 'xpath=.//div[contains(@data-testid,"cellInnerDiv")]' # In PRIMARY_COLUMN_XPATH
+
+POST_LINK = 'xpath=.//a[(@aria-label)]' # In POSTS_XPATH, get first tag, add "x.com" at the start of href's value -> post link
+POST_SHOW_MORE_BUTTON = 'xpath=.//button[contains(@data-testid,"tweet-text-show-more-link")]' # In POSTS_XPATH
+POST_TEXT = 'xpath=.//div[contains(@data-testid,"tweetText")]' # In POSTS_XPATH
+POST_AUTHOR_PROFILE_LINK = 'xpath=.//div[contains(@data-testid,"User-Name")]/div[1]//a' # In POSTS_XPATH, add "x.com" at the start of href's value -> profile link
+POST_AUTHOR_PROFILE_NAME = 'xpath=.//div[contains(@data-testid,"User-Name")]/div[2]//a//span' # In POSTS_XPATH
+POST_TIME = 'xpath=.//time' # In POSTS_XPATH, may contain either video or img tag, there can be none or more than 1 in a post
+
+class XCrawler:
+    def __init__(self):
+        self.state = None
+        self.local_run = False
+        self.storage_state_name = "XState"
+        self.storage_state_path_local = f"data/{self.storage_state_name}.json"
+        self.playwright: Playwright = None
+
+    async def launch_engine(self) -> tuple[Browser, BrowserContext, Page] | None:
+        if self.local_run:
+            if (path:= Path(self.storage_state_path_local)).is_file():
+                self.state = json.loads(path.read_text(encoding="utf-8"))
+        else:
+            store = await Actor.open_key_value_store(name=KVS_NAME)
+            self.state = await store.get_value(key=self.storage_state_name, default_value=None)
+
+        browser: Browser = await self.playwright.chromium.launch(
+            headless = not self.local_run,
+            channel = "chrome" if self.local_run else None,
+            args=["--disable-blink-features=AutomationControlled"]
+        )
+        context: BrowserContext = await browser.new_context(
+            locale="vi-VN",
+            timezone_id="Asia/Ho_Chi_Minh",
+            storage_state=self.state,
+        )
+        page: Page = await context.new_page()
+
+        return (browser, context, page)
+
+    async def authentication_handling(self, context:BrowserContext, page:Page):
+        """X Authentication handling"""
+        await page.wait_for_timeout(5000)
+        login_required = True if ((await page.locator(LOGIN_NOTIFICATION_XPATH).count()) > 0) else False
+        if login_required:
+            print("MANUAL LOGIN REQUIRED")
+            if self.local_run:
+                # Login manually if the scraper is running locally
+                try:
+                    await page.wait_for_selector(PRIMARY_COLUMN_XPATH, state="visible", timeout=90000)
+                    await context.storage_state(path=self.storage_state_path_local)
+                except TimeoutError as e:
+                    raise Exception("Timeout in manual login")
+            else:
+                raise Exception("The X account session is expired. Please run xcrawler.py locally and renew session")
+
+    async def extract_post_info(self, post_locator:Locator):
+        """Extract post information based on it's Playwright locator"""
+        await post_locator.scroll_into_view_if_needed()
+        post_info: dict = {
+            "link": "N/A",
+            "text": "N/A",
+            "author_name": "N/A",
+            "author_link": "N/A",
+            "time_of_posting": "N/A",
+            "post_time": "N/A"
+        }
+        try:
+            # Extract post link and post author profile link
+            post_href = await post_locator.locator(POST_LINK).nth(0).get_attribute("href")
+            author_href = await post_locator.locator(POST_AUTHOR_PROFILE_LINK).nth(0).get_attribute("href")
+            post_info["link"] = f"https://x.com{post_href}" if post_href else "N/A"
+            post_info["author_link"] = f"https://x.com{author_href}" if author_href else "N/A"
+        except Exception:
+            raise Exception("No citation found")
+        try:
+            # Extract post text
+            post_text_show_more_button = post_locator.locator(POST_SHOW_MORE_BUTTON)
+            if await post_text_show_more_button.count() > 0:
+                await post_text_show_more_button.nth(0).click()
+            post_text = await post_locator.locator(POST_TEXT).nth(0).inner_text()
+            post_info["text"] = post_text
+        except Exception:
+            pass
+        try:
+            # Extract post author profile name
+            author_name = await post_locator.locator(POST_AUTHOR_PROFILE_NAME).nth(0).inner_text()
+            post_info["author_name"] = author_name
+        except Exception:
+            pass
+        try:
+            # Extract post time and time of posting
+            time_el = post_locator.locator(POST_TIME).nth(0)
+            datetime_attr = await time_el.get_attribute("datetime")
+            if datetime_attr:
+                # Parse ISO UTC string (ex: 2026-11-29T18:10:12.000Z)
+                utc_dt = datetime.fromisoformat(datetime_attr)
+                # Change to Vietnam timezone (UTC+7)
+                vn_dt = utc_dt.astimezone(timezone(timedelta(hours=7)))
+                post_info["time_of_posting"] = vn_dt.strftime("post in %Y-%m-%d at %H:%M:%S")
+            post_info["post_time"] = await time_el.inner_text()
+        except Exception:
+            pass
+        return post_info
+
+    async def browse_page(self, context:BrowserContext, page:Page, search_prompts:list[str]) -> dict[list[dict]]:
+        """Browse X page"""
+        # Access the home page
+        await page.goto(HOME_URL, wait_until="domcontentloaded")
+
+        # Authentication handling
+        await self.authentication_handling(context, page)
+
+        # Wait for DOM content to load
+        await page.wait_for_load_state("domcontentloaded")
+
+        crawl_data: dict[list[dict]] = {} # {search_prompt: [{"link": str, "text": str, "author_name": str, "author_link": str, "media": list}]}
+
+        for search_prompt in search_prompts:
+            search_data: list[dict] = []
+            await page.locator(SEARCH_BAR_XPATH).fill(search_prompt)
+            await page.keyboard.press("Enter")
+            await page.wait_for_url("**/search*")
+            try:
+                primary_col: Locator = page.locator(PRIMARY_COLUMN_XPATH).nth(0)
+                await primary_col.wait_for(timeout=10000)
+            except Exception:
+                continue # No result found or slow connection
+
+            try:
+                await page.wait_for_selector(POSTS_XPATH, timeout=10000)
+                post_locators: list[Locator] = await primary_col.locator(POSTS_XPATH).all()
+                post_locators = post_locators[:MAX_POSTS_PER_SEARCH]
+            except Exception:
+                continue # No result found or slow connection
+
+            if len(post_locators) == 0:
+                print(f"No post found from search: {search_prompt}")
+                continue
+
+            post_crawled = 0
+            for post_locator in post_locators:
+                try:
+                    post_info = await self.extract_post_info(post_locator)
+                except Exception as e:
+                    print(e)
+                    continue
+                search_data.append(post_info)
+                post_crawled += 1
+                print(f"Crawled post no.{post_crawled+1} from search: {search_prompt}")
+
+            crawl_data[search_prompt] = search_data
+
+        return crawl_data
+
+    async def crawl(self, local_run=False, local_run_input:dict={}):
+        async with Actor:
+            self.local_run = local_run
+            actor_input: dict = await Actor.get_input() or local_run_input
+            if not actor_input:
+                raise Exception("Invalid Input")
+
+            search_prompts: list[str] = actor_input.get("search_prompts", [])
+            if not search_prompts:
+                raise Exception("Unable to get search prompts")
+            search_prompts = search_prompts[:MAX_SEARCH_PER_CRAWL]
+
+            self.playwright = await async_playwright().start()
+
+            engine = await self.launch_engine()
+            if not engine:
+                raise Exception("Unable to launch browse engine")
+
+            browser:Browser = engine[0]
+            context:BrowserContext = engine[1]
+            page:Page = engine[2]
+
+            crawl_data = await self.browse_page(context, page, search_prompts)
+            if self.local_run:
+                with open("data/search_data.json", "w", encoding="utf-8") as file:
+                    file.write(json.dumps(crawl_data, ensure_ascii=False, indent=2))
+            else:
+                await Actor.push_data(crawl_data)
+
+            await browser.close()
+
+            await self.playwright.stop()
+
+if __name__ == "__main__":
+    crawler = XCrawler()
+    is_apify = (os.environ.get("RUN_AT_SERVER") == "1")
+    if is_apify:
+        asyncio.run(crawler.crawl(local_run=False))
+    else:
+        search_prompts = []
+        n = input("Please input number of search (from 1 to 3): ")
+        for i in range(int(n)):
+            search_prompt = input(f"Please input search prompt no.{i+1}: ")
+            search_prompts.append(search_prompt)
+        asyncio.run(crawler.crawl(True, {"search_prompts": search_prompts}))
