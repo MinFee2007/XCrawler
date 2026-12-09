@@ -195,7 +195,7 @@ class XCrawler:
 
             crawl_data = await self.browse_page(context, page, search_prompts)
             if self.local_run:
-                with open("data/search_data.json", "w", encoding="utf-8") as file:
+                with open("data/crawl_data.json", "w", encoding="utf-8") as file:
                     file.write(json.dumps(crawl_data, ensure_ascii=False, indent=2))
             else:
                 await Actor.push_data(crawl_data)

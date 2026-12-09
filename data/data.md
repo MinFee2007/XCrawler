@@ -1,0 +1,1 @@
+This is the folder used for storing crawl data and X state
