@@ -12,5 +12,9 @@ venv/
 __pycache__/
 *.pyc
 
-# Data file
-data/
+# Storage folder
+storage/
+
+# State file
+data/XState.json
+data/crawl_data.json
