@@ -49,11 +49,7 @@ class XCrawler:
             headless = not self.local_run,
             channel = "chrome" if self.local_run else None,
             args=[
-                "--disable-blink-features=AutomationControlled",
-                "--disable-dev-shm-usage",
-                "--no-sandbox",
-                "--disable-gpu",
-                "--js-flags=--max-old-space-size=512",
+                "--disable-blink-features=AutomationControlled"
             ]
         )
         context: BrowserContext = await browser.new_context(
