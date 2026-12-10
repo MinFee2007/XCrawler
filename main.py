@@ -154,7 +154,7 @@ class XCrawler:
                 continue # No result found or slow connection
 
             try:
-                await page.wait_for_selector(POSTS_XPATH, timeout=10000)
+                await page.wait_for_selector(POSTS_XPATH, timeout=30000)
                 post_locators: list[Locator] = await primary_col.locator(POSTS_XPATH).all()
                 post_locators = post_locators[:MAX_POSTS_PER_SEARCH]
             except Exception:
