@@ -1,4 +1,5 @@
 import json, asyncio, os
+from dotenv import load_dotenv
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from apify import Actor
@@ -205,8 +206,9 @@ class XCrawler:
             await self.playwright.stop()
 
 if __name__ == "__main__":
+    load_dotenv()
     crawler = XCrawler()
-    is_apify = (os.environ.get("RUN_AT_SERVER") == "1")
+    is_apify = not (os.environ.get("LOCAL_RUN") == "T")
     if is_apify:
         asyncio.run(crawler.crawl(local_run=False))
     else:
