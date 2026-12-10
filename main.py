@@ -148,7 +148,7 @@ class XCrawler:
 
             try:
                 primary_col: Locator = page.locator(PRIMARY_COLUMN_XPATH).nth(0)
-                await primary_col.wait_for(timeout=5000)
+                await primary_col.wait_for(timeout=30000)
             except Exception:
                 print("Unable to find primary column, this might be because there is no result found or slow connection")
                 continue # No result found or slow connection
