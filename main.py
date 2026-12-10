@@ -150,7 +150,7 @@ class XCrawler:
     async def browse_page(self, context:BrowserContext, page:Page, search_prompts:list[str]) -> dict[list[dict]]:
         """Browse X page"""
         # Access the home page
-        await self.safe_goto(context ,page, HOME_URL, timeout=60000, retries=3)
+        page = await self.safe_goto(context ,page, HOME_URL, timeout=60000, retries=3)
 
         # Authentication handling
         await self.authentication_handling(context, page)
@@ -166,7 +166,7 @@ class XCrawler:
         for search_prompt in search_prompts:
             search_data: list[dict] = []
             search_url = f"https://x.com/search?q={quote_plus(search_prompt)}&src=typed_query"
-            await self.safe_goto(context, page, search_url, timeout=60000, retries=3)
+            page = await self.safe_goto(context, page, search_url, timeout=60000, retries=3)
             await page.wait_for_timeout(3000)
             print(f"[DEBUG] Search '{search_prompt}' -> url={page.url} | title={await page.title()!r}")
 
