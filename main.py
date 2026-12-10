@@ -145,6 +145,7 @@ class XCrawler:
                 primary_col: Locator = page.locator(PRIMARY_COLUMN_XPATH).nth(0)
                 await primary_col.wait_for(timeout=10000)
             except Exception:
+                print("Unable to find primary column, this might be because there is no result found or slow connection")
                 continue # No result found or slow connection
 
             try:
@@ -152,6 +153,7 @@ class XCrawler:
                 post_locators: list[Locator] = await primary_col.locator(POSTS_XPATH).all()
                 post_locators = post_locators[:MAX_POSTS_PER_SEARCH]
             except Exception:
+                print("Unable to find posts, this might be because there is no result found or slow connection")
                 continue # No result found or slow connection
 
             if len(post_locators) == 0:
