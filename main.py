@@ -48,7 +48,13 @@ class XCrawler:
         browser: Browser = await self.playwright.chromium.launch(
             headless = not self.local_run,
             channel = "chrome" if self.local_run else None,
-            args=["--disable-blink-features=AutomationControlled"]
+            args=[
+                "--disable-blink-features=AutomationControlled",
+                "--disable-dev-shm-usage",
+                "--no-sandbox",
+                "--disable-gpu",
+                "--js-flags=--max-old-space-size=512",
+            ]
         )
         context: BrowserContext = await browser.new_context(
             locale="vi-VN",
