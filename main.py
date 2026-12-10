@@ -6,7 +6,7 @@ from pathlib import Path
 from apify import Actor
 from playwright.async_api import Playwright, async_playwright, Browser, BrowserContext, Page, Locator
 
-KVS_NAME = "XCrawler_KVS"
+KVS_NAME = "xcrawler-kvs"
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) "
