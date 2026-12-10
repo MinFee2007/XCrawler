@@ -6,7 +6,7 @@ from pathlib import Path
 from apify import Actor
 from playwright.async_api import Playwright, async_playwright, Browser, BrowserContext, Page, Locator
 
-KVS_NAME = "state"
+KVS_NAME = "XCrawler_KVS"
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) "
@@ -148,7 +148,7 @@ class XCrawler:
 
             try:
                 primary_col: Locator = page.locator(PRIMARY_COLUMN_XPATH).nth(0)
-                await primary_col.wait_for(timeout=15000)
+                await primary_col.wait_for(timeout=5000)
             except Exception:
                 print("Unable to find primary column, this might be because there is no result found or slow connection")
                 continue # No result found or slow connection
