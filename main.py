@@ -4,6 +4,7 @@ from datetime import datetime, timezone, timedelta
 from urllib.parse import quote_plus
 from pathlib import Path
 from apify import Actor
+from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import Playwright, async_playwright, Browser, BrowserContext, Page, Locator
 
 KVS_NAME = "xcrawler-kvs"
@@ -57,6 +58,20 @@ class XCrawler:
         page: Page = await context.new_page()
 
         return (browser, context, page)
+
+    async def safe_goto(self, page: Page, url: str, timeout: int = 60000, retries: int = 3):
+        """Safer page access using retry mechanism since there can be network error"""
+        last_err = None
+        for attempt in range(1, retries + 1):
+            try:
+                await page.goto(url, wait_until="domcontentloaded", timeout=timeout)
+                return
+            except (PlaywrightError, Exception) as e:
+                last_err = e
+                print(f"[WARN] safe_goto failed on '{url}' (attempt {attempt}/{retries}): {e}")
+                if attempt < retries:
+                    await asyncio.sleep(2 * attempt)
+        raise last_err
 
     async def authentication_handling(self, context:BrowserContext, page:Page):
         """X Authentication handling"""
@@ -126,12 +141,12 @@ class XCrawler:
     async def browse_page(self, context:BrowserContext, page:Page, search_prompts:list[str]) -> dict[list[dict]]:
         """Browse X page"""
         # Access the home page
-        await page.goto(HOME_URL, wait_until="domcontentloaded")
+        await self.safe_goto(page, HOME_URL, timeout=60000, retries=3)
 
         # Authentication handling
         await self.authentication_handling(context, page)
 
-        # Sau authentication_handling
+        # After authentication_handling
         print(f"[DEBUG] After auth -> url={page.url} | title={await page.title()!r}")
 
         # Wait for DOM content to load
@@ -142,7 +157,7 @@ class XCrawler:
         for search_prompt in search_prompts:
             search_data: list[dict] = []
             search_url = f"https://x.com/search?q={quote_plus(search_prompt)}&src=typed_query"
-            await page.goto(search_url, wait_until="domcontentloaded")
+            await self.safe_goto(page, search_url, timeout=60000, retries=3)
             await page.wait_for_timeout(3000)
             print(f"[DEBUG] Search '{search_prompt}' -> url={page.url} | title={await page.title()!r}")
 
@@ -150,7 +165,7 @@ class XCrawler:
                 primary_col: Locator = page.locator(PRIMARY_COLUMN_XPATH).nth(0)
                 await primary_col.wait_for(timeout=30000)
             except Exception:
-                print("Unable to find primary column, this might be because there is no result found or slow connection")
+                print("[ERROR] Unable to find primary column, this might be because there is no result found or slow connection")
                 continue # No result found or slow connection
 
             try:
@@ -158,7 +173,7 @@ class XCrawler:
                 post_locators: list[Locator] = await primary_col.locator(POSTS_XPATH).all()
                 post_locators = post_locators[:MAX_POSTS_PER_SEARCH]
             except Exception:
-                print("Unable to find posts, this might be because there is no result found or slow connection")
+                print("[ERROR] Unable to find posts, this might be because there is no result found or slow connection")
                 continue # No result found or slow connection
 
             if len(post_locators) == 0:
@@ -174,7 +189,7 @@ class XCrawler:
                     continue
                 search_data.append(post_info)
                 post_crawled += 1
-                print(f"Crawled post no.{post_crawled+1} from search: {search_prompt}")
+                print(f"Crawled post no.{post_crawled} from search: {search_prompt}")
 
             crawl_data[search_prompt] = search_data
 
