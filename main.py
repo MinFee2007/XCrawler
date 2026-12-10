@@ -131,6 +131,9 @@ class XCrawler:
         # Authentication handling
         await self.authentication_handling(context, page)
 
+        # Sau authentication_handling
+        print(f"[DEBUG] After auth -> url={page.url} | title={await page.title()!r}")
+
         # Wait for DOM content to load
         await page.wait_for_load_state("domcontentloaded")
 
@@ -140,6 +143,8 @@ class XCrawler:
             search_data: list[dict] = []
             search_url = f"https://x.com/search?q={quote_plus(search_prompt)}&src=typed_query"
             await page.goto(search_url, wait_until="domcontentloaded")
+            await page.wait_for_timeout(3000)
+            print(f"[DEBUG] Search '{search_prompt}' -> url={page.url} | title={await page.title()!r}")
 
             try:
                 primary_col: Locator = page.locator(PRIMARY_COLUMN_XPATH).nth(0)
