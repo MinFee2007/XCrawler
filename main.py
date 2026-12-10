@@ -59,16 +59,25 @@ class XCrawler:
 
         return (browser, context, page)
 
-    async def safe_goto(self, page: Page, url: str, timeout: int = 60000, retries: int = 3):
-        """Safer page access using retry mechanism since there can be network error"""
+    async def safe_goto(self, context: BrowserContext, page: Page, url: str, timeout: int = 60000, retries: int = 3):
+        """Safer page access with retry mechanism and tab recovery on crash."""
         last_err = None
+        current_page = page
         for attempt in range(1, retries + 1):
             try:
-                await page.goto(url, wait_until="domcontentloaded", timeout=timeout)
-                return
+                if current_page.is_closed():
+                    current_page = await context.new_page()
+                await current_page.goto(url, wait_until="domcontentloaded", timeout=timeout)
+                return current_page
             except (PlaywrightError, Exception) as e:
                 last_err = e
                 print(f"[WARN] safe_goto failed on '{url}' (attempt {attempt}/{retries}): {e}")
+                if "crashed" in str(e).lower():
+                    try:
+                        await current_page.close()
+                    except Exception:
+                        pass
+                    current_page = await context.new_page()
                 if attempt < retries:
                     await asyncio.sleep(2 * attempt)
         raise last_err
@@ -141,7 +150,7 @@ class XCrawler:
     async def browse_page(self, context:BrowserContext, page:Page, search_prompts:list[str]) -> dict[list[dict]]:
         """Browse X page"""
         # Access the home page
-        await self.safe_goto(page, HOME_URL, timeout=60000, retries=3)
+        await self.safe_goto(context ,page, HOME_URL, timeout=60000, retries=3)
 
         # Authentication handling
         await self.authentication_handling(context, page)
@@ -157,7 +166,7 @@ class XCrawler:
         for search_prompt in search_prompts:
             search_data: list[dict] = []
             search_url = f"https://x.com/search?q={quote_plus(search_prompt)}&src=typed_query"
-            await self.safe_goto(page, search_url, timeout=60000, retries=3)
+            await self.safe_goto(context, page, search_url, timeout=60000, retries=3)
             await page.wait_for_timeout(3000)
             print(f"[DEBUG] Search '{search_prompt}' -> url={page.url} | title={await page.title()!r}")
 
@@ -169,7 +178,7 @@ class XCrawler:
                 continue # No result found or slow connection
 
             try:
-                await page.wait_for_selector(POSTS_XPATH, timeout=30000)
+                await page.wait_for_selector(POSTS_XPATH, timeout=45000)
                 post_locators: list[Locator] = await primary_col.locator(POSTS_XPATH).all()
                 post_locators = post_locators[:MAX_POSTS_PER_SEARCH]
             except Exception:
