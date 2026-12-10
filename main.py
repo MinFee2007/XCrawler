@@ -1,6 +1,7 @@
 import json, asyncio, os
 from dotenv import load_dotenv
 from datetime import datetime, timezone, timedelta
+from urllib.parse import quote_plus
 from pathlib import Path
 from apify import Actor
 from playwright.async_api import Playwright, async_playwright, Browser, BrowserContext, Page, Locator
@@ -86,8 +87,8 @@ class XCrawler:
         }
         try:
             # Extract post link and post author profile link
-            post_href = await post_locator.locator(POST_LINK).nth(0).get_attribute("href")
-            author_href = await post_locator.locator(POST_AUTHOR_PROFILE_LINK).nth(0).get_attribute("href")
+            post_href = await post_locator.locator(POST_LINK).nth(0).get_attribute("href", timeout=10000)
+            author_href = await post_locator.locator(POST_AUTHOR_PROFILE_LINK).nth(0).get_attribute("href", timeout=10000)
             post_info["link"] = f"https://x.com{post_href}" if post_href else "N/A"
             post_info["author_link"] = f"https://x.com{author_href}" if author_href else "N/A"
         except Exception:
@@ -137,9 +138,9 @@ class XCrawler:
 
         for search_prompt in search_prompts:
             search_data: list[dict] = []
-            await page.locator(SEARCH_BAR_XPATH).fill(search_prompt)
-            await page.keyboard.press("Enter")
-            await page.wait_for_url("**/search*")
+            search_url = f"https://x.com/search?q={quote_plus(search_prompt)}&src=typed_query"
+            await page.goto(search_url, wait_until="domcontentloaded")
+
             try:
                 primary_col: Locator = page.locator(PRIMARY_COLUMN_XPATH).nth(0)
                 await primary_col.wait_for(timeout=10000)
@@ -174,18 +175,22 @@ class XCrawler:
 
     async def crawl(self, local_run=False, local_run_input:dict={}):
         async with Actor:
+            # Check for local run and get input
             self.local_run = local_run
             actor_input: dict = await Actor.get_input() or local_run_input
             if not actor_input:
                 raise Exception("Invalid Input")
 
+            # Get search prompts from inputs
             search_prompts: list[str] = actor_input.get("search_prompts", [])
             if not search_prompts:
                 raise Exception("Unable to get search prompts")
             search_prompts = search_prompts[:MAX_SEARCH_PER_CRAWL]
 
+            # Start playwright
             self.playwright = await async_playwright().start()
 
+            # Launch browser, context and page
             engine = await self.launch_engine()
             if not engine:
                 raise Exception("Unable to launch browse engine")
@@ -194,11 +199,15 @@ class XCrawler:
             context:BrowserContext = engine[1]
             page:Page = engine[2]
 
+            # Browse page and return crawl data
             crawl_data = await self.browse_page(context, page, search_prompts)
+
             if self.local_run:
+                # If crawler is running locally then save crawl data to a file
                 with open("data/crawl_data.json", "w", encoding="utf-8") as file:
                     file.write(json.dumps(crawl_data, ensure_ascii=False, indent=2))
             else:
+                # Else then return through Apify
                 await Actor.push_data(crawl_data)
 
             await browser.close()
