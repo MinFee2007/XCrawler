@@ -114,7 +114,10 @@ class XCrawler:
 
     async def extract_post_info(self, post_locator:Locator):
         """Extract post information based on it's Playwright locator"""
-        await post_locator.scroll_into_view_if_needed()
+        try:
+            await post_locator.evaluate("el => el.scrollIntoView({ block: 'center' })")
+        except Exception:
+            pass
         post_info: dict = {
             "link": "N/A",
             "text": "N/A",
@@ -135,28 +138,28 @@ class XCrawler:
             # Extract post text
             post_text_show_more_button = post_locator.locator(POST_SHOW_MORE_BUTTON)
             if await post_text_show_more_button.count() > 0:
-                await post_text_show_more_button.nth(0).click()
-            post_text = await post_locator.locator(POST_TEXT).nth(0).inner_text()
+                await post_text_show_more_button.nth(0).click(timeout=5000)
+            post_text = await post_locator.locator(POST_TEXT).nth(0).inner_text(timeout=5000)
             post_info["text"] = post_text
         except Exception:
             pass
         try:
             # Extract post author profile name
-            author_name = await post_locator.locator(POST_AUTHOR_PROFILE_NAME).nth(0).inner_text()
+            author_name = await post_locator.locator(POST_AUTHOR_PROFILE_NAME).nth(0).inner_text(timeout=5000)
             post_info["author_name"] = author_name
         except Exception:
             pass
         try:
             # Extract post time and time of posting
             time_el = post_locator.locator(POST_TIME).nth(0)
-            datetime_attr = await time_el.get_attribute("datetime")
+            datetime_attr = await time_el.get_attribute("datetime", timeout=5000)
             if datetime_attr:
                 # Parse ISO UTC string (ex: 2026-11-29T18:10:12.000Z)
                 utc_dt = datetime.fromisoformat(datetime_attr)
                 # Change to Vietnam timezone (UTC+7)
                 vn_dt = utc_dt.astimezone(timezone(timedelta(hours=7)))
                 post_info["time_of_posting"] = vn_dt.strftime("post in %Y-%m-%d at %H:%M:%S")
-            post_info["post_time"] = await time_el.inner_text()
+            post_info["post_time"] = await time_el.inner_text(timeout=5000)
         except Exception:
             pass
         return post_info
