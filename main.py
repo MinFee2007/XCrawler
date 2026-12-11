@@ -51,7 +51,11 @@ class XCrawler:
             args=[
                 "--disable-blink-features=AutomationControlled",
                 "--disable-dev-shm-usage",
-                "--disable-gpu"
+                "--disable-gpu",
+                "--no-sandbox",
+                "--disable-software-rasterizer",
+                "--disable-extensions",
+                "--mute-audio"
             ]
         )
         context: BrowserContext = await browser.new_context(
@@ -59,6 +63,12 @@ class XCrawler:
             timezone_id="Asia/Ho_Chi_Minh",
             storage_state=self.state,
         )
+        async def block_heavy_resources(route):
+            if route.request.resource_type in ("image", "media", "font"):
+                await route.abort()
+            else:
+                await route.continue_()
+        await context.route("**/*", block_heavy_resources)
         page: Page = await context.new_page()
 
         return (browser, context, page)
@@ -168,6 +178,11 @@ class XCrawler:
         crawl_data: dict[list[dict]] = {} # {search_prompt: [{"link": str, "text": str, "author_name": str, "author_link": str, "media": list}]}
 
         for search_prompt in search_prompts:
+            # Open a new page if the page is closed or crashed
+            if not page.is_closed():
+                await page.close()
+            page = await context.new_page()
+            # Access the search page
             search_data: list[dict] = []
             search_url = f"https://x.com/search?q={quote_plus(search_prompt)}&src=typed_query"
             page = await self.safe_goto(context, page, search_url, timeout=60000, retries=3)
