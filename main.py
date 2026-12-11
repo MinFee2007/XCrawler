@@ -114,10 +114,10 @@ class XCrawler:
 
     async def extract_post_info(self, post_locator:Locator):
         """Extract post information based on it's Playwright locator"""
-        try:
-            await post_locator.evaluate("el => el.scrollIntoView({ block: 'center' })")
-        except Exception:
-            pass
+        # try:
+        #     await post_locator.evaluate("el => el.scrollIntoView({ block: 'center' })")
+        # except Exception:
+        #     pass
         post_info: dict = {
             "link": "N/A",
             "text": "N/A",
