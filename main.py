@@ -158,7 +158,7 @@ class XCrawler:
                 utc_dt = datetime.fromisoformat(datetime_attr)
                 # Change to Vietnam timezone (UTC+7)
                 vn_dt = utc_dt.astimezone(timezone(timedelta(hours=7)))
-                post_info["time_of_posting"] = vn_dt.strftime("post in %Y-%m-%d at %H:%M:%S")
+                post_info["time_of_posting"] = vn_dt.strftime("%Y-%m-%d %H:%M:%S")
             post_info["post_time"] = await time_el.inner_text(timeout=5000)
         except Exception:
             pass

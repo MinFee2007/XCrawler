@@ -1,0 +1,14 @@
+Project_XCrawler/
+├── .venv/
+├── data/
+     ├── crawl_data.json
+     └── XState.json
+├── storage/
+     └── key_value_stores/
+          └── defaults/
+               └── __metadata__.json
+├── .env
+├── .gitignore
+├── Dockerfile
+├── main.py
+└── requirements.txt
