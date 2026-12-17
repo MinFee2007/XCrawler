@@ -189,12 +189,12 @@ class XCrawler:
             search_data: list[dict] = []
             search_url = f"https://x.com/search?q={quote_plus(search_prompt)}&src=typed_query"
             page = await self.safe_goto(context, page, search_url, timeout=60000, retries=3)
-            await page.wait_for_timeout(3000)
+            await page.wait_for_timeout(10000)
             print(f"[DEBUG] Search '{search_prompt}' -> url={page.url} | title={await page.title()!r}")
 
             try:
                 primary_col: Locator = page.locator(PRIMARY_COLUMN_XPATH).nth(0)
-                await primary_col.wait_for(timeout=60000)
+                await primary_col.wait_for(timeout=30000)
             except Exception:
                 print("[ERROR] Unable to find primary column, this might be because there is no result found or slow connection")
                 continue # No result found or slow connection
