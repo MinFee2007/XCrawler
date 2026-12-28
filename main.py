@@ -62,6 +62,8 @@ class XCrawler:
             locale="vi-VN",
             timezone_id="Asia/Ho_Chi_Minh",
             storage_state=self.state,
+            user_agent=USER_AGENT,
+            viewport={"width": 1920, "height": 1080}
         )
         async def block_heavy_resources(route):
             if route.request.resource_type in ("image", "media", "font"):
@@ -81,7 +83,9 @@ class XCrawler:
             try:
                 if current_page.is_closed():
                     current_page = await context.new_page()
-                await current_page.goto(url, wait_until="domcontentloaded", timeout=timeout)
+                response = await current_page.goto(url, wait_until="domcontentloaded", timeout=timeout)
+                if response:
+                    print(f"[DEBUG] Page {url} GET request's response status: {response.status}")
                 return current_page
             except (PlaywrightError, Exception) as e:
                 last_err = e
@@ -197,6 +201,24 @@ class XCrawler:
                 await primary_col.wait_for(timeout=30000)
             except Exception:
                 print("[ERROR] Unable to find primary column, this might be because there is no result found or slow connection")
+
+                if self.local_run:
+                    await page.screenshot(path="data/debug_no_primary.png", full_page=True)
+                else:
+                    try:
+                        safe_key = f"debug_search_page_{datetime.now(timezone.utc).strftime('%H%M%S')}"
+                        img_bytes = await page.screenshot(path="debug.png")
+                        Actor.set_value(value=safe_key, value=img_bytes, content_type="image/png")
+                        html_content = await page.content()
+                        await Actor.set_value(
+                            key=f"{safe_key}_html",
+                            value=html_content,
+                            content_type="text/html"
+                        )
+                        print(f"[DEBUG] Saved screenshot and HTML to KVS with key: {safe_key}")
+                    except Exception as save_err:
+                        print(f"[WARN] Failed to save debug screenshot: {save_err}")
+
                 continue # No result found or slow connection
 
             try:
