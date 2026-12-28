@@ -208,7 +208,7 @@ class XCrawler:
                     try:
                         safe_key = f"debug_search_page_{datetime.now(timezone.utc).strftime('%H%M%S')}"
                         img_bytes = await page.screenshot(path="debug.png")
-                        Actor.set_value(value=safe_key, value=img_bytes, content_type="image/png")
+                        Actor.set_value(key=safe_key, value=img_bytes, content_type="image/png")
                         html_content = await page.content()
                         await Actor.set_value(
                             key=f"{safe_key}_html",
