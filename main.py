@@ -8,11 +8,11 @@ from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import Playwright, async_playwright, Browser, BrowserContext, Page, Locator
 
 KVS_NAME = "xcrawler-kvs"
-USER_AGENT = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-    "AppleWebKit/537.36 (KHTML, like Gecko) "
-    "Chrome/131.0.0.0 Safari/537.36"
-)
+# USER_AGENT = (
+#     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+#     "AppleWebKit/537.36 (KHTML, like Gecko) "
+#     "Chrome/131.0.0.0 Safari/537.36"
+# )
 MAX_SEARCH_PER_CRAWL = 3
 MAX_POSTS_PER_SEARCH = 5
 HOME_URL = "https://x.com/home"
@@ -62,15 +62,17 @@ class XCrawler:
             locale="vi-VN",
             timezone_id="Asia/Ho_Chi_Minh",
             storage_state=self.state,
-            user_agent=USER_AGENT,
-            viewport={"width": 1920, "height": 1080}
+            # user_agent=USER_AGENT,
+            viewport={"width": 1920, "height": 1080},
+            
         )
         async def block_heavy_resources(route):
             if route.request.resource_type in ("image", "media", "font"):
                 await route.abort()
             else:
                 await route.continue_()
-        await context.route("**/*", block_heavy_resources)
+        if not self.local_run:
+            await context.route("**/*", block_heavy_resources)
         page: Page = await context.new_page()
 
         return (browser, context, page)
